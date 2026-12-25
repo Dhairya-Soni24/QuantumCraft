@@ -1,3 +1,4 @@
+import math
 from fastapi import APIRouter
 from typing import List, Dict, Any
 from backend.simulator import generate_cirq_code, generate_pennylane_code
@@ -5,21 +6,22 @@ from backend.simulator import generate_cirq_code, generate_pennylane_code
 router = APIRouter(prefix="/api/v1/algorithms", tags=["Algorithms & Templates"])
 
 def _generate_qiskit_code(circuit_ast: List[Dict[str, Any]], qubit_count: int) -> str:
+    has_measure = any(g["gate"].lower() == "measure" for g in circuit_ast)
     lines = [
         "from qiskit import QuantumCircuit",
-        f"qc = QuantumCircuit({qubit_count})",
+        f"qc = QuantumCircuit({qubit_count}, {qubit_count})" if has_measure else f"qc = QuantumCircuit({qubit_count})",
         ""
     ]
+    single = {"h", "x", "y", "z", "s", "sdg", "t", "tdg"}
+    rotations = {"rx": "rx", "ry": "ry", "rz": "rz", "p": "p", "phase": "p"}
     for g in circuit_ast:
         name = g["gate"].lower()
         t = g["targets"]
-        p = g.get("params", [])
-        if name == "h":
-            lines.append(f"qc.h({t[0]})")
-        elif name == "x":
-            lines.append(f"qc.x({t[0]})")
-        elif name == "z":
-            lines.append(f"qc.z({t[0]})")
+        p = g.get("params") or []
+        if name in single:
+            lines.append(f"qc.{name}({t[0]})")
+        elif name in rotations:
+            lines.append(f"qc.{rotations[name]}({p[0] if p else 0.0}, {t[0]})")
         elif name in ["cx", "cnot"]:
             lines.append(f"qc.cx({t[0]}, {t[1]})")
         elif name == "cz":
@@ -28,14 +30,24 @@ def _generate_qiskit_code(circuit_ast: List[Dict[str, Any]], qubit_count: int) -
             lines.append(f"qc.swap({t[0]}, {t[1]})")
         elif name in ["ccx", "toffoli"]:
             lines.append(f"qc.ccx({t[0]}, {t[1]}, {t[2]})")
-        elif name == "s":
-            lines.append(f"qc.s({t[0]})")
-        elif name == "t":
-            lines.append(f"qc.t({t[0]})")
-        elif name in ["p", "phase", "rz"]:
-            lines.append(f"qc.rz({p[0] if p else 0.0}, {t[0]})")
+        elif name == "measure":
+            creg = g.get("classical_reg")
+            lines.append(f"qc.measure({t[0]}, {t[0] if creg is None else creg})")
+        else:
+            raise ValueError(f"No Qiskit code for gate '{name}'")
     lines.append("\nprint(qc.draw())")
     return "\n".join(lines)
+
+
+def _controlled_phase(theta: float, control: int, target: int) -> List[Dict[str, Any]]:
+    """CP(theta) from p and cx, which every layer of the app supports. Exact, no global phase."""
+    return [
+        {"gate": "p", "targets": [control], "params": [theta / 2]},
+        {"gate": "cx", "targets": [control, target]},
+        {"gate": "p", "targets": [target], "params": [-theta / 2]},
+        {"gate": "cx", "targets": [control, target]},
+        {"gate": "p", "targets": [target], "params": [theta / 2]},
+    ]
 
 
 # Canonical Algorithm Library Definitions
@@ -113,12 +125,12 @@ TEMPLATES_CATALOG: List[Dict[str, Any]] = [
         "description": "Maps discrete quantum states into frequency space; fundamental building block for Shor's Algorithm and Phase Estimation.",
         "mathematical_formula": r"|j\rangle \mapsto \frac{1}{\sqrt{N}}\sum_{k=0}^{N-1} \omega^{jk} |k\rangle, \quad \omega = e^{2\pi i / N}",
         "circuit_ast": [
-            {"gate": "h", "targets": [0]},
-            {"gate": "p", "targets": [0], "params": [1.570796]},
-            {"gate": "p", "targets": [0], "params": [0.785398]},
-            {"gate": "h", "targets": [1]},
-            {"gate": "p", "targets": [1], "params": [1.570796]},
             {"gate": "h", "targets": [2]},
+            *_controlled_phase(math.pi / 2, 1, 2),
+            *_controlled_phase(math.pi / 4, 0, 2),
+            {"gate": "h", "targets": [1]},
+            *_controlled_phase(math.pi / 2, 0, 1),
+            {"gate": "h", "targets": [0]},
             {"gate": "swap", "targets": [0, 2]}
         ]
     }
