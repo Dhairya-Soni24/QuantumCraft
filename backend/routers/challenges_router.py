@@ -1,3 +1,4 @@
+import uuid
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 from typing import List, Dict, Any, Optional
@@ -53,6 +54,44 @@ STARTER_CHALLENGES = [
 ]
 
 
+
+# The seed script inserts the built-in challenges with Postgres UUIDs, so the
+# same challenge has a "chal-NNN" id offline and a UUID online. Titles link them.
+_STARTER_BY_ID = {c["id"]: c for c in STARTER_CHALLENGES}
+_STARTER_ID_BY_TITLE = {c["title"]: c["id"] for c in STARTER_CHALLENGES}
+
+
+def _is_uuid(value: str) -> bool:
+    try:
+        uuid.UUID(str(value))
+        return True
+    except ValueError:
+        return False
+
+
+def _grader_id(challenge_id: str) -> str:
+    """Map a seeded challenge's UUID to its built-in id, so it gets the real grader."""
+    if not _is_uuid(challenge_id):
+        return challenge_id
+    try:
+        res = get_supabase().table("challenges").select("title").eq("id", challenge_id).execute()
+        if res.data:
+            return _STARTER_ID_BY_TITLE.get(res.data[0]["title"], challenge_id)
+    except Exception as e:
+        print(f"[ChallengesRouter] Could not look up challenge {challenge_id}: {e}")
+    return challenge_id
+
+
+def _submission_challenge_id(challenge_id: str) -> Optional[str]:
+    """challenge_submissions.challenge_id is a UUID foreign key: find the seeded row's id."""
+    if _is_uuid(challenge_id):
+        return challenge_id
+    starter = _STARTER_BY_ID.get(challenge_id)
+    if not starter:
+        return None
+    res = get_supabase().table("challenges").select("id").eq("title", starter["title"]).execute()
+    return res.data[0]["id"] if res.data else None
+
 @router.get("/", response_model=List[ChallengeItem])
 async def list_challenges(difficulty: Optional[str] = None):
     """
@@ -98,6 +137,9 @@ async def evaluate_challenge(challenge_id: str, payload: ChallengeEvaluationRequ
     Executes student's submitted circuit through the quantum simulator and grades it against the challenge target.
     """
     try:
+        request_challenge_id = challenge_id
+        challenge_id = _grader_id(challenge_id)
+
         # 1. Run simulation
         sim_req = SimulationRequest(
             qubit_count=payload.qubit_count,
@@ -145,11 +187,16 @@ async def evaluate_challenge(challenge_id: str, payload: ChallengeEvaluationRequ
 
         # 3. Record submission in DB if available
         try:
-            if payload.user_id:
+            submission_challenge_id = (
+                _submission_challenge_id(request_challenge_id) if payload.user_id else None
+            )
+            if payload.user_id and not submission_challenge_id:
+                print(f"[ChallengesRouter] Submission not recorded: challenge {request_challenge_id} is not in the database")
+            elif payload.user_id:
                 supabase = get_supabase()
                 sub_data = {
                     "user_id": payload.user_id,
-                    "challenge_id": challenge_id,
+                    "challenge_id": submission_challenge_id,
                     "submitted_circuit_json": [g.model_dump() for g in payload.circuit_ast],
                     "status": "passed" if passed else "failed",
                     "feedback": feedback

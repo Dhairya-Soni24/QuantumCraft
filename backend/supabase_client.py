@@ -1,4 +1,5 @@
-from supabase import create_client, Client
+import httpx
+from supabase import create_client, Client, ClientOptions
 from backend.config import settings
 
 # Private instance variable initialized as None
@@ -15,8 +16,13 @@ def get_supabase() -> Client:
             raise RuntimeError(
                 "Supabase initialization failed: SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is missing from environment variables."
             )
+        timeout = settings.SUPABASE_TIMEOUT_SECONDS
         _supabase_client = create_client(
-            settings.SUPABASE_URL, 
-            settings.SUPABASE_SERVICE_ROLE_KEY
+            settings.SUPABASE_URL,
+            settings.SUPABASE_SERVICE_ROLE_KEY,
+            ClientOptions(
+                postgrest_client_timeout=httpx.Timeout(timeout, connect=min(3.0, timeout)),
+                postgrest_client_retry=settings.SUPABASE_RETRY,
+            ),
         )
     return _supabase_client

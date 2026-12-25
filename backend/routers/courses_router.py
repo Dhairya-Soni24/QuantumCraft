@@ -2,8 +2,23 @@ from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel
 from typing import List, Dict, Any, Optional
 from backend.supabase_client import get_supabase
+from backend.curriculum_data import STARTER_COURSES, STARTER_LESSONS
 
 router = APIRouter(prefix="/api/v1/courses", tags=["Courses & Lessons"])
+
+
+def _starter_lessons(course_id: str) -> List[Dict[str, Any]]:
+    return sorted(
+        (l for l in STARTER_LESSONS if l["course_id"] == course_id),
+        key=lambda l: l["position"],
+    )
+
+
+def _starter_course(course_id: str) -> Dict[str, Any]:
+    for course in STARTER_COURSES:
+        if course["id"] == course_id:
+            return {**course, "lessons": _starter_lessons(course_id)}
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found.")
 
 
 class LessonItem(BaseModel):
@@ -35,20 +50,10 @@ async def list_courses(difficulty: Optional[str] = None):
     except Exception as e:
         # Provide offline starter courses if database is unreachable
         print(f"[CoursesRouter Warning] DB fetch failed, returning starter courses: {e}")
-        return [
-            {
-                "id": "c-001",
-                "title": "Introduction to Quantum Computing",
-                "description": "Learn the fundamentals of qubits, superposition, entanglement, and simple quantum algorithms.",
-                "difficulty": "beginner"
-            },
-            {
-                "id": "c-002",
-                "title": "Quantum Algorithms: Deutsch-Jozsa & Grover",
-                "description": "Explore quantum speedups through oracle-based search and evaluation algorithms.",
-                "difficulty": "intermediate"
-            }
-        ]
+        courses = STARTER_COURSES
+        if difficulty:
+            courses = [c for c in courses if c["difficulty"] == difficulty.lower()]
+        return courses
 
 
 @router.get("/{course_id}")
@@ -69,7 +74,8 @@ async def get_course_details(course_id: str):
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        print(f"[CoursesRouter Warning] DB fetch failed, using starter course: {e}")
+        return _starter_course(course_id)
 
 
 @router.get("/{course_id}/lessons")
@@ -82,4 +88,5 @@ async def list_course_lessons(course_id: str):
         lessons_res = supabase.table("lessons").select("*").eq("course_id", course_id).order("position").execute()
         return lessons_res.data or []
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        print(f"[CoursesRouter Warning] DB fetch failed, using starter lessons: {e}")
+        return _starter_course(course_id)["lessons"]

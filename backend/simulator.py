@@ -243,7 +243,10 @@ def generate_cirq_code(circuit_ast: List[Any], qubit_count: int) -> str:
             lines.append(f"circuit.append(cirq.SWAP({q_args}))")
         elif gate in ["ccx", "toffoli"]:
             lines.append(f"circuit.append(cirq.TOFFOLI({q_args}))")
-        elif gate in ["p", "phase", "rz"]:
+        elif gate in ["p", "phase"]:
+            theta = params[0] if params else 0.0
+            lines.append(f"circuit.append(cirq.ZPowGate(exponent={theta / np.pi})({q_args}))")
+        elif gate == "rz":
             theta = params[0] if params else 0.0
             lines.append(f"circuit.append(cirq.rz({theta})({q_args}))")
         elif gate == "rx":
@@ -304,7 +307,10 @@ def generate_pennylane_code(circuit_ast: List[Any], qubit_count: int) -> str:
             lines.append(f"    qml.SWAP(wires=[{targets[0]}, {targets[1]}])")
         elif gate in ["ccx", "toffoli"]:
             lines.append(f"    qml.Toffoli(wires=[{targets[0]}, {targets[1]}, {targets[2]}])")
-        elif gate in ["p", "phase", "rz"]:
+        elif gate in ["p", "phase"]:
+            theta = params[0] if params else 0.0
+            lines.append(f"    qml.PhaseShift({theta}, {wires_str})")
+        elif gate == "rz":
             theta = params[0] if params else 0.0
             lines.append(f"    qml.RZ({theta}, {wires_str})")
         elif gate == "rx":
