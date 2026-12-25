@@ -13,6 +13,10 @@ class Settings(BaseSettings):
     SUPABASE_KEY: str = os.getenv("SUPABASE_KEY", "")
     SUPABASE_SERVICE_ROLE_KEY: str = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
     DATABASE_URL: str = os.getenv("DATABASE_URL", "")
+    # Database HTTP client: fail fast so routers can use their offline fallbacks.
+    # Retries re-send failed requests and multiply the wait when the DB is down.
+    SUPABASE_TIMEOUT_SECONDS: float = float(os.getenv("SUPABASE_TIMEOUT_SECONDS", "10"))
+    SUPABASE_RETRY: bool = os.getenv("SUPABASE_RETRY", "false").lower() == "true"
     
     # AI Services Keys
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
