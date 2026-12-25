@@ -159,12 +159,12 @@ def run_qiskit_simulation(req: SimulationRequest) -> Dict[str, Any]:
             if target_qubit < 0 or target_qubit >= req.qubit_count:
                 raise ValueError(f"Measurement target qubit {target_qubit} is out of bounds.")
             
-            if count_qc:
+            if count_qc is not None:
                 creg_idx = gate_inst.classical_reg if gate_inst.classical_reg is not None else target_qubit
                 count_qc.measure(target_qubit, creg_idx)
         else:
             apply_gate(state_qc, gate_inst)
-            if count_qc:
+            if count_qc is not None:
                 apply_gate(count_qc, gate_inst)
 
     sv = Statevector.from_instruction(state_qc)
@@ -174,7 +174,7 @@ def run_qiskit_simulation(req: SimulationRequest) -> Dict[str, Any]:
     counts = {}
     backend_name = "qiskit_statevector_simulator"
     
-    if has_measurements and count_qc:
+    if count_qc is not None:
         try:
             simulator = Aer.get_backend('qasm_simulator')
             job = simulator.run(count_qc, shots=req.shots)
