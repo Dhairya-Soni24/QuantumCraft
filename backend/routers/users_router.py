@@ -116,9 +116,9 @@ def get_user_profile(user_id: str):
             "mode": "offline_fallback",
             "user": {
                 "id": valid_id,
-                "email": "dhairya@quantumcraft.dev",
-                "full_name": "Dhairya Soni",
-                "role": "admin"
+                "email": "",
+                "full_name": "Offline User",
+                "role": "student"
             }
         }
 

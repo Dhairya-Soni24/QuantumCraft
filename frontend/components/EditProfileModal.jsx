@@ -148,7 +148,7 @@ export default function EditProfileModal({ isOpen, onClose }) {
             <input
               type="email"
               required
-              placeholder="e.g. dhairya@quantumcraft.dev"
+              placeholder="e.g. you@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
