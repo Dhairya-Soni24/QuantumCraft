@@ -64,6 +64,7 @@ const gateColorMap = {
   rx: "border-purple-400 text-purple-300 bg-purple-950/80 shadow-purple-950/50",
   ry: "border-purple-400 text-purple-300 bg-purple-950/80 shadow-purple-950/50",
   rz: "border-purple-400 text-purple-300 bg-purple-950/80 shadow-purple-950/50",
+  p: "border-purple-400 text-purple-300 bg-purple-950/80 shadow-purple-950/50",
   cx: "border-blue-400 text-blue-300 bg-blue-950/80 shadow-blue-950/50",
   cz: "border-blue-400 text-blue-300 bg-blue-950/80 shadow-blue-950/50",
   swap: "border-blue-400 text-blue-300 bg-blue-950/80 shadow-blue-950/50",
