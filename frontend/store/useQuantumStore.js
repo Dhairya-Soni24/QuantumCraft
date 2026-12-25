@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { runSimulation } from "@/lib/api";
 import { generateQiskitCode } from "@/lib/codeGenerators";
 import { parseQiskitCodeToAST, astToReactFlowNodes } from "@/lib/codeParser";
+import { ROTATION_GATES } from "@/lib/angles";
 
 export const LANE_HEIGHT = 100;
 export const GRID_SIZE = 80;
@@ -22,6 +23,72 @@ function gateNodes(nodes) {
   return nodes.filter((node) => node.type === "gate");
 }
 
+// Canvas nodes -> circuit AST. The single place this conversion happens, so
+// params (rotation angles) and classical registers survive every canvas edit.
+export function buildCircuitAst(nodes) {
+  const wires = wireNodes(nodes);
+  const numQubits = Math.max(wires.length, 1);
+
+  const gateList = gateNodes(nodes).sort((a, b) => {
+    if (a.position.x !== b.position.x) {
+      return a.position.x - b.position.x;
+    }
+    return a.position.y - b.position.y;
+  });
+
+  const circuit_ast = gateList.map((node) => {
+    const rawGate = node.data?.gate || node.data?.label || "h";
+    const gname = normalizeGateName(rawGate);
+    const laneIndex = Math.max(0, Math.round(node.position.y / LANE_HEIGHT));
+    const targetQubit = Math.min(laneIndex, numQubits - 1);
+
+    let targets;
+    if (Array.isArray(node.data?.targets)) {
+      targets = node.data.targets;
+    } else if (["cx", "cz", "swap"].includes(gname)) {
+      if (typeof node.data?.controlQubit === "number") {
+        targets = [node.data.controlQubit, targetQubit];
+      } else if (targetQubit === 0 && numQubits > 1) {
+        targets = [0, 1];
+      } else if (targetQubit > 0) {
+        targets = [targetQubit - 1, targetQubit];
+      } else {
+        targets = [0, 0];
+      }
+    } else if (gname === "ccx") {
+      if (targetQubit >= 2) {
+        targets = [targetQubit - 2, targetQubit - 1, targetQubit];
+      } else if (numQubits >= 3) {
+        targets = [0, 1, 2];
+      } else {
+        targets = [targetQubit, targetQubit, targetQubit];
+      }
+    } else {
+      targets = [targetQubit];
+    }
+
+    const instruction = {
+      gate: gname,
+      targets,
+    };
+
+    if (gname === "measure") {
+      instruction.classical_reg =
+        typeof node.data?.classical_reg === "number"
+          ? node.data.classical_reg
+          : targetQubit;
+    }
+
+    if (Array.isArray(node.data?.params)) {
+      instruction.params = node.data.params;
+    }
+
+    return instruction;
+  });
+
+  return { qubit_count: numQubits, circuit_ast };
+}
+
 export function normalizeGateName(rawName) {
   if (!rawName) return "h";
   const name = String(rawName).trim().toLowerCase();
@@ -31,17 +98,6 @@ export function normalizeGateName(rawName) {
   if (name === "phase") return "p";
   return name;
 }
-
-export const DEFAULT_USER = {
-  id: "d1000000-0000-0000-0000-000000000001",
-  email: "dhairya@quantumcraft.dev",
-  full_name: "Dhairya Soni",
-  role: "admin",
-  xp: 450,
-  avatar: "DS",
-  color: "from-cyan-500 to-blue-600",
-  badge: "Admin & Lead Researcher",
-};
 
 function getInitialUser() {
   if (typeof window === "undefined") return null;
@@ -245,31 +301,7 @@ export const useQuantumStore = create((set, get) => ({
 
       const nextState = { nodes: updatedNodes };
       if (!state.isSyncingFromCode) {
-        const wires = wireNodes(updatedNodes);
-        const numQubits = Math.max(wires.length, 1);
-        const gateList = gateNodes(updatedNodes).sort((a, b) =>
-          a.position.x !== b.position.x ? a.position.x - b.position.x : a.position.y - b.position.y
-        );
-
-        const circuit_ast = gateList.map((node) => {
-          const rawGate = node.data?.gate || node.data?.label || "h";
-          const gname = normalizeGateName(rawGate);
-          const laneIndex = Math.max(0, Math.round(node.position.y / LANE_HEIGHT));
-          const targetQubit = Math.min(laneIndex, numQubits - 1);
-          let targets;
-          if (Array.isArray(node.data?.targets)) {
-            targets = node.data.targets;
-          } else if (["cx", "cz", "swap"].includes(gname)) {
-            targets = typeof node.data?.controlQubit === "number" ? [node.data.controlQubit, targetQubit] : (targetQubit === 0 ? [0, 1] : [targetQubit - 1, targetQubit]);
-          } else if (gname === "ccx") {
-            targets = targetQubit >= 2 ? [targetQubit - 2, targetQubit - 1, targetQubit] : (numQubits >= 3 ? [0, 1, 2] : [targetQubit, targetQubit, targetQubit]);
-          } else {
-            targets = [targetQubit];
-          }
-          return { gate: gname, targets };
-        });
-
-        nextState.codeText = generateQiskitCode({ qubit_count: numQubits, circuit_ast });
+        nextState.codeText = generateQiskitCode(buildCircuitAst(updatedNodes));
       }
 
       return nextState;
@@ -329,32 +361,19 @@ export const useQuantumStore = create((set, get) => ({
   deleteGate: (nodeId) =>
     set((state) => {
       const updatedNodes = state.nodes.filter((node) => node.id !== nodeId);
-      const wires = wireNodes(updatedNodes);
-      const numQubits = Math.max(wires.length, 1);
-      const gateList = gateNodes(updatedNodes).sort((a, b) =>
-        a.position.x !== b.position.x ? a.position.x - b.position.x : a.position.y - b.position.y
-      );
-
-      const circuit_ast = gateList.map((node) => {
-        const rawGate = node.data?.gate || node.data?.label || "h";
-        const gname = normalizeGateName(rawGate);
-        const lIndex = Math.max(0, Math.round(node.position.y / LANE_HEIGHT));
-        const targetQubit = Math.min(lIndex, numQubits - 1);
-        let targets;
-        if (Array.isArray(node.data?.targets)) {
-          targets = node.data.targets;
-        } else if (["cx", "cz", "swap"].includes(gname)) {
-          targets = typeof node.data?.controlQubit === "number" ? [node.data.controlQubit, targetQubit] : (targetQubit === 0 ? [0, 1] : [targetQubit - 1, targetQubit]);
-        } else if (gname === "ccx") {
-          targets = targetQubit >= 2 ? [targetQubit - 2, targetQubit - 1, targetQubit] : (numQubits >= 3 ? [0, 1, 2] : [targetQubit, targetQubit, targetQubit]);
-        } else {
-          targets = [targetQubit];
-        }
-        return { gate: gname, targets };
-      });
-
-      const newCode = generateQiskitCode({ qubit_count: numQubits, circuit_ast });
+      const newCode = generateQiskitCode(buildCircuitAst(updatedNodes));
       return { nodes: updatedNodes, codeText: newCode };
+    }),
+
+  setGateParams: (nodeId, params) =>
+    set((state) => {
+      const updatedNodes = state.nodes.map((node) =>
+        node.id === nodeId ? { ...node, data: { ...node.data, params } } : node
+      );
+      return {
+        nodes: updatedNodes,
+        codeText: generateQiskitCode(buildCircuitAst(updatedNodes)),
+      };
     }),
 
   snapNodeToLane: (nodeId, position) =>
@@ -435,36 +454,15 @@ export const useQuantumStore = create((set, get) => ({
             gate: normalized,
             targets: gate.data?.targets,
             controlQubit: gate.data?.controlQubit,
-            params: gate.data?.params,
+            params:
+              gate.data?.params ??
+              (ROTATION_GATES.includes(normalized) ? [Math.PI / 2] : undefined),
             classical_reg: gate.data?.classical_reg,
           },
         },
       ];
 
-      const numQubits = Math.max(wires.length, 1);
-      const gateList = gateNodes(updatedNodes).sort((a, b) =>
-        a.position.x !== b.position.x ? a.position.x - b.position.x : a.position.y - b.position.y
-      );
-
-      const circuit_ast = gateList.map((node) => {
-        const rawGate = node.data?.gate || node.data?.label || "h";
-        const gname = normalizeGateName(rawGate);
-        const lIndex = Math.max(0, Math.round(node.position.y / LANE_HEIGHT));
-        const targetQubit = Math.min(lIndex, numQubits - 1);
-        let targets;
-        if (Array.isArray(node.data?.targets)) {
-          targets = node.data.targets;
-        } else if (["cx", "cz", "swap"].includes(gname)) {
-          targets = typeof node.data?.controlQubit === "number" ? [node.data.controlQubit, targetQubit] : (targetQubit === 0 ? [0, 1] : [targetQubit - 1, targetQubit]);
-        } else if (gname === "ccx") {
-          targets = targetQubit >= 2 ? [targetQubit - 2, targetQubit - 1, targetQubit] : (numQubits >= 3 ? [0, 1, 2] : [targetQubit, targetQubit, targetQubit]);
-        } else {
-          targets = [targetQubit];
-        }
-        return { gate: gname, targets };
-      });
-
-      const newCode = generateQiskitCode({ qubit_count: numQubits, circuit_ast });
+      const newCode = generateQiskitCode(buildCircuitAst(updatedNodes));
 
       return {
         nodes: updatedNodes,
@@ -474,69 +472,10 @@ export const useQuantumStore = create((set, get) => ({
 
   getCircuitAST: () => {
     const state = get();
-    const wires = wireNodes(state.nodes);
-    const numQubits = Math.max(wires.length, 1);
-
-    const gateList = gateNodes(state.nodes).sort((a, b) => {
-      if (a.position.x !== b.position.x) {
-        return a.position.x - b.position.x;
-      }
-      return a.position.y - b.position.y;
-    });
-
-    const circuit_ast = gateList.map((node) => {
-      const rawGate = node.data?.gate || node.data?.label || "h";
-      const gname = normalizeGateName(rawGate);
-      const laneIndex = Math.max(0, Math.round(node.position.y / LANE_HEIGHT));
-      const targetQubit = Math.min(laneIndex, numQubits - 1);
-
-      let targets;
-      if (Array.isArray(node.data?.targets)) {
-        targets = node.data.targets;
-      } else if (["cx", "cz", "swap"].includes(gname)) {
-        if (typeof node.data?.controlQubit === "number") {
-          targets = [node.data.controlQubit, targetQubit];
-        } else if (targetQubit === 0 && numQubits > 1) {
-          targets = [0, 1];
-        } else if (targetQubit > 0) {
-          targets = [targetQubit - 1, targetQubit];
-        } else {
-          targets = [0, 0];
-        }
-      } else if (gname === "ccx") {
-        if (targetQubit >= 2) {
-          targets = [targetQubit - 2, targetQubit - 1, targetQubit];
-        } else if (numQubits >= 3) {
-          targets = [0, 1, 2];
-        } else {
-          targets = [targetQubit, targetQubit, targetQubit];
-        }
-      } else {
-        targets = [targetQubit];
-      }
-
-      const instruction = {
-        gate: gname,
-        targets,
-      };
-
-      if (gname === "measure") {
-        instruction.classical_reg =
-          typeof node.data?.classical_reg === "number"
-            ? node.data.classical_reg
-            : targetQubit;
-      }
-
-      if (Array.isArray(node.data?.params)) {
-        instruction.params = node.data.params;
-      }
-
-      return instruction;
-    });
-
+    const { qubit_count, circuit_ast } = buildCircuitAst(state.nodes);
     return {
       backend: state.selectedFramework || "qiskit",
-      qubit_count: numQubits,
+      qubit_count,
       circuit_ast,
       shots: state.shots || 1024,
     };

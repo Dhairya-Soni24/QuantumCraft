@@ -50,8 +50,10 @@ export function generateQiskitCode(astPayload) {
       lines.push(`qc.rx(${p[0] || 0}, ${t[0]})`);
     } else if (gate === "ry") {
       lines.push(`qc.ry(${p[0] || 0}, ${t[0]})`);
-    } else if (gate === "rz" || gate === "p" || gate === "phase") {
+    } else if (gate === "rz") {
       lines.push(`qc.rz(${p[0] || 0}, ${t[0]})`);
+    } else if (gate === "p" || gate === "phase") {
+      lines.push(`qc.p(${p[0] || 0}, ${t[0]})`);
     } else if (gate === "measure") {
       lines.push(`qc.measure(${t[0]}, ${c})`);
     }

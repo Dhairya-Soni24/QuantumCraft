@@ -40,6 +40,7 @@ import MyCircuitsModal from "@/components/MyCircuitsModal";
 import LessonsDrawer from "@/components/LessonsDrawer";
 import ChallengesDrawer from "@/components/ChallengesDrawer";
 import { sendTutorMessage, streamTutorMessage } from "@/lib/api";
+import { formatAngle, parseAngle, ROTATION_GATES } from "@/lib/angles";
 import ReactFlow, {
   Background,
   ReactFlowProvider,
@@ -70,14 +71,49 @@ const gateColorMap = {
   measure: "border-rose-400 text-rose-300 bg-rose-950/80 shadow-rose-950/50",
 };
 
+function AngleInput({ nodeId, params }) {
+  const setGateParams = useQuantumStore((state) => state.setGateParams);
+  const theta = Array.isArray(params) && Number.isFinite(params[0]) ? params[0] : 0;
+
+  function commit(event) {
+    const value = parseAngle(event.target.value);
+    if (value === null) {
+      event.target.value = formatAngle(theta);
+    } else if (value !== theta) {
+      setGateParams(nodeId, [value]);
+    }
+  }
+
+  return (
+    <input
+      // Remount when the angle changes elsewhere (e.g. edited in code) to show the new value.
+      key={theta}
+      defaultValue={formatAngle(theta)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
+        if (event.key === "Escape") {
+          event.currentTarget.value = formatAngle(theta);
+          event.currentTarget.blur();
+        }
+      }}
+      title="Rotation angle in radians: e.g. pi/2, -pi/4, 0.5"
+      aria-label="Rotation angle"
+      className="nodrag absolute -bottom-6 left-1/2 w-16 -translate-x-1/2 rounded border border-slate-700 bg-slate-950 px-1 py-0.5 text-center font-mono text-[10px] font-normal text-slate-200 focus:border-cyan-400 focus:outline-none"
+    />
+  );
+}
+
 function GateNode({ id, data }) {
   const deleteGate = useQuantumStore((state) => state.deleteGate);
   const gateKey = (data?.gate || data?.label || "h").toLowerCase();
   const colorClass = gateColorMap[gateKey] || "border-cyan-400 text-cyan-300 bg-cyan-950/80";
+  const isRotation = ROTATION_GATES.includes(gateKey);
 
   return (
     <div className={`group relative flex h-12 w-12 cursor-grab items-center justify-center rounded border font-mono font-bold shadow-lg transition-transform active:cursor-grabbing hover:scale-105 ${colorClass}`}>
       <span className="text-sm select-none">{data.label}</span>
+      {isRotation && <AngleInput nodeId={id} params={data.params} />}
       <button
         onClick={(e) => {
           e.stopPropagation();
@@ -116,6 +152,7 @@ const gateLibrary = [
     items: [
       ["X", "X", "border-purple-400 text-purple-300 bg-purple-950/30"],
       ["H", "H", "border-cyan-400 text-cyan-300 bg-cyan-950/30"],
+      ["Y", "Y", "border-purple-400 text-purple-300 bg-purple-950/30"],
       ["Z", "Z", "border-purple-400 text-purple-300 bg-purple-950/30"],
       ["S", "S", "border-purple-400 text-purple-300 bg-purple-950/30"],
       ["T", "T", "border-purple-400 text-purple-300 bg-purple-950/30"],

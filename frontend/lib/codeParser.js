@@ -1,3 +1,5 @@
+import { parseAngle } from "./angles.js";
+
 /**
  * Qiskit Python code parser (Reverse parsing from Qiskit code to AST).
  */
@@ -66,11 +68,12 @@ export function parseQiskitCodeToAST(codeString) {
     // Rotation gates: qc.rx(0.5, 0), qc.ry(0.5, 0), qc.rz(0.5, 0)
     const rotMatch = trimmed.match(/qc\.(rx|ry|rz|p|phase)\(\s*([^,]+)\s*,\s*(\d+)\s*\)/i);
     if (rotMatch) {
-      const val = parseFloat(rotMatch[2]);
+      const val = parseAngle(rotMatch[2]);
+      const rotGate = rotMatch[1].toLowerCase();
       circuit_ast.push({
-        gate: rotMatch[1].toLowerCase(),
+        gate: rotGate === "phase" ? "p" : rotGate,
         targets: [parseInt(rotMatch[3], 10)],
-        params: [isNaN(val) ? 0 : val],
+        params: [val === null ? 0 : val],
       });
       continue;
     }
