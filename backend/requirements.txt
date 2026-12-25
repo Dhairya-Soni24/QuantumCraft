@@ -4,8 +4,8 @@ pydantic
 pydantic-settings
 supabase
 python-dotenv
-google-generativeai
-pyjwt
+google-genai
+python-jose[cryptography]
 passlib[bcrypt]
 
 # Quantum Simulation Dependencies
@@ -13,3 +13,8 @@ qiskit
 qiskit-aer
 numpy
 scipy
+
+# Test Dependencies
+pytest
+pytest-asyncio
+httpx

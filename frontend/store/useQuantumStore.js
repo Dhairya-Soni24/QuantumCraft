@@ -25,8 +25,9 @@ function gateNodes(nodes) {
 export function normalizeGateName(rawName) {
   if (!rawName) return "h";
   const name = String(rawName).trim().toLowerCase();
+  // Check Toffoli before CNOT: "ccx" contains "cx".
+  if (name.includes("toffoli") || name === "tof" || name.includes("ccx")) return "ccx";
   if (name.includes("cnot") || name.includes("cx")) return "cx";
-  if (name.includes("toffoli") || name === "tof" || name === "ccx") return "ccx";
   if (name.includes("measure") || name === "m") return "measure";
   if (name === "phase") return "p";
   return name;

@@ -129,7 +129,11 @@ async def evaluate_challenge(challenge_id: str, payload: ChallengeEvaluationRequ
                 passed = False
                 feedback = "Not quite. The Bell State requires equal superposition on qubit 0 and CNOT entanglement to qubit 1."
         elif challenge_id in ["chal-002", "bit-flip"]:
-            count_1 = counts.get("1", 0) / total_shots
+            # Grade on qubit 0 only, whatever the qubit count: Qiskit puts
+            # qubit 0 in the rightmost character of each count key.
+            count_1 = sum(
+                c for key, c in counts.items() if key.replace(" ", "")[-1:] == "1"
+            ) / total_shots
             if count_1 > 0.9:
                 passed = True
                 points = 20
